@@ -1,0 +1,61 @@
+
+name: Build AURA Browser APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Find and extract AURA
+        run: |
+          mkdir -p source
+          ARCHIVE=$(find . -maxdepth 1 -iname 'AURA_Browser_Project*.zip' | head -n 1)
+          if [ -z "$ARCHIVE" ]; then
+            echo "AURA ZIP not found"
+            exit 1
+          fi
+          unzip -q "$ARCHIVE" -d source
+          PROJECT_DIR=$(find source -type f \( -name settings.gradle -o -name settings.gradle.kts \) -printf '%h\n' | head -n 1)
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "Gradle project not found"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK
+        run: |
+          sdkmanager "platforms;android-35" "platforms;android-36" "build-tools;35.0.0"
+          yes | sdkmanager --licenses
+
+      - name: Build APK
+        run: |
+          cd "$PROJECT_DIR"
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew :app:assembleDebug
+          else
+            gradle :app:assembleDebug
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AURA-Browser-APK
+          path: source/**/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          
